@@ -13,7 +13,7 @@ return {
       tabs = { "Response", "Headers", "Payload", "Cookies", "Curl" },
       width = 0.6, -- 分割表示で結果の領域が使う横幅の割合
       key_bar = true, -- 結果の上に、キーの説明を1行で表示する
-      focus = true, -- 分割表示で結果の画面にフォーカスを移す
+      focus = false, -- 分割表示で結果の画面にフォーカスを移す
       -- 秘密の値を含んでいても確認せずに送る接続先("方式://ホスト名:ポート"、ポートは*も可)
       trusted = {
         "http://localhost:*",
@@ -22,11 +22,10 @@ return {
       -- falseにすると、そのキーは割り当てない
       keys = {
         -- .httpファイル
-        send = "<leader>Rs",
-        close = "<leader>Rq",
-        toggle_focus = "<leader>Rf",
-        list = "<leader>Rl", -- 一覧から選んで送信
-        import = "<leader>Ri", -- クリップボードのcurlコマンドを取り込む
+        send = "<CR>",
+        close = "<leader>hq",
+        toggle_focus = "<leader>hf",
+        list = "<leader>hl", -- 一覧から選んで送信
         -- 結果の画面
         prev_tab = "H",
         next_tab = "L",

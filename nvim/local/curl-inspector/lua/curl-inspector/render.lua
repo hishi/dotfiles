@@ -19,7 +19,7 @@ local function format_json(text)
     return nil
   end
   if vim.fn.executable("jq") == 1 then
-    local result = vim.system({ "jq", "." }, { stdin = text, text = true }):wait()
+    local result = vim.system({ "jq", "." }, { stdin = text, text = true, timeout = 5000 }):wait()
     if result.code == 0 then
       text = vim.trim(result.stdout)
     end
