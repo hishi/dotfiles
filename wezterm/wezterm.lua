@@ -7,9 +7,9 @@ config.font = wezterm.font_with_fallback({
 	"JetBrains Mono",
 	"Hiragino Sans",
 })
-config.font_size = 12.0
+config.font_size = 14.0
 config.use_ime = true
-config.window_background_opacity = 0.85
+config.window_background_opacity = 1.0
 config.macos_window_background_blur = 20
 
 config.default_cwd = wezterm.home_dir .. "/Dev"
