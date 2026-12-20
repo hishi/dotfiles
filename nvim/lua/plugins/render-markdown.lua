@@ -2,7 +2,7 @@ return {
   {
     "MeanderingProgrammer/render-markdown.nvim",
     cmd = { "RenderMarkdown" },
-    ft = { "markdown", "markdown.mdx" },
+    ft = { "markdown", "markdown.mdx", "terraform_docs" },
     keys = {
       {
         "<leader>op",
@@ -21,7 +21,23 @@ return {
     },
     opts = {
       enabled = false,
-      file_types = { "markdown" },
+      file_types = { "markdown", "terraform_docs" },
+      -- terraform のドキュメント (local/terraform-tools の docs.lua) は常にプレビューする
+      overrides = {
+        filetype = {
+          terraform_docs = {
+            enabled = true,
+            render_modes = true,
+            -- カーソル行だけ元の書き方に戻すと、移動のたびに表示がずれるので戻さない
+            anti_conceal = { enabled = false },
+            win_options = {
+              concealcursor = { rendered = "nvic" },
+              wrap = { default = true, rendered = true },
+              linebreak = { default = true, rendered = true },
+            },
+          },
+        },
+      },
       pipe_table = {
         preset = "round",
         style = "full",
