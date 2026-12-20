@@ -41,6 +41,7 @@ require("lazy").setup({
     { import = "plugins.nvim-surround" },
     { import = "plugins.grug-far" },
     { import = "plugins.sql" },
+    { import = "plugins.local.curl-inspector" },
   },
   defaults = {
     -- By default, only LazyVim plugins will be lazy-loaded. Your custom plugins will load during startup.
