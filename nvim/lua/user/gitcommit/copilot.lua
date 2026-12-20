@@ -208,6 +208,9 @@ function M.setup()
     group = aug,
     callback = function(args)
       vim.bo[args.buf].swapfile = false
+      -- 挿入モードの Ctrl+f は提案の受け入れ。ノーマルモードで押すと 1 画面分進んで
+      -- カーソルがメッセージの行から離れるので、何もしないようにする
+      vim.keymap.set("n", "<C-f>", "<Nop>", { buffer = args.buf })
       insert_template(args.buf)
     end,
   })
