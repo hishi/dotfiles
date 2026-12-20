@@ -34,6 +34,16 @@ zstyle :prompt:pure:git:stash show yes
 
 prompt pure
 
+# nvim のターミナルでは、pure が最初のプロンプトの前に入れる空行を消す
+if [[ -n $NVIM ]]; then
+  _trim_first_prompt_newline() {
+    print -n '\e[A'
+    add-zsh-hook -d precmd _trim_first_prompt_newline
+  }
+  autoload -Uz add-zsh-hook
+  add-zsh-hook precmd _trim_first_prompt_newline
+fi
+
 
 # zsh-syntax-highlighting
 source ~/.zsh/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
