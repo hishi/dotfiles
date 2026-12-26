@@ -125,6 +125,21 @@ test("変更内容の取り出しと移動", function()
 	eq(changes.detail(output, "terraform_data.none"), nil)
 end)
 
+test("ファイル内のブロックを対象にする", function()
+	eq(
+		plan.file_targets({
+			'variable "name" {}',
+			'resource "aws_s3_bucket" "logs" {',
+			"}",
+			'data "aws_region" "now" {}',
+			'module "net" {',
+			'  source = "./net"',
+			"}",
+		}),
+		{ "aws_s3_bucket.logs", "data.aws_region.now", "module.net" }
+	)
+end)
+
 test("表示するコマンドの引用", function()
 	eq(plan.command_text("plan", { "module.a" }, true), "terraform plan -refresh=false -target=module.a")
 	eq(plan.command_text("apply", { 'a.b["it\'s"]' }), [[terraform apply -target='a.b["it'\''s"]']])

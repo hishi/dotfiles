@@ -104,7 +104,7 @@ function M.detail(output, address, previous)
 			break
 		end
 		table.insert(detail, (line:gsub("^  ", "")))
-		if line:match('^..[ +~<=/-]*resource "') or line:match('^..[ +~<=/-]*data "') then
+		if line:match('^..[ +~<=/.-]*resource "') or line:match('^..[ +~<=/.-]*data "') then
 			-- {} で 1 行に収まっている場合は、その行で終わり
 			if line:match("{}%s*$") then
 				break
@@ -117,22 +117,32 @@ function M.detail(output, address, previous)
 	return detail
 end
 
--- 変更を書いているコードの位置。モジュール内のものは、呼び出している module ブロックを返す
--- コードから消したリソースは見つからないので nil
-function M.locate(change, dir)
-	local pattern
-	if change.module then
-		local name = change.module:match("^module%.([%w_-]+)")
-		pattern = '^%s*module%s+"' .. vim.pesc(name) .. '"'
-	else
-		pattern = ('^%%s*%s%%s+"%s"%%s+"%s"'):format(change.block, vim.pesc(change.type), vim.pesc(change.name))
-	end
+-- dir の .tf にあるブロックの位置。一覧の件数が多くても、ファイルは 1 回だけ読む
+function M.index(dir)
+	local index = {}
 	for _, file in ipairs(core.glob(dir, "*.tf")) do
 		for row, line in ipairs(vim.fn.readfile(file)) do
-			if line:match(pattern) then
-				return file, row
+			local block, first, second = line:match('^%s*(%a+)%s+"([%w_-]+)"%s*"?([%w_-]*)')
+			if block then
+				local key = block .. " " .. first .. " " .. second
+				index[key] = index[key] or { file, row }
 			end
 		end
+	end
+	return index
+end
+
+-- 変更を書いているコードの位置。モジュール内のものは、呼び出している module ブロックを返す
+-- コードから消したリソースは見つからないので nil
+function M.locate(change, index)
+	local key
+	if change.module then
+		key = "module " .. change.module:match("^module%.([%w_-]+)") .. " "
+	else
+		key = change.block .. " " .. change.type .. " " .. change.name
+	end
+	if index[key] then
+		return index[key][1], index[key][2]
 	end
 end
 
@@ -188,8 +198,9 @@ end
 
 function M.pick(changes, dir, output, label)
 	local items, counts = {}, {}
+	local index = M.index(dir)
 	for i, change in ipairs(changes) do
-		local file, row = M.locate(change, dir)
+		local file, row = M.locate(change, index)
 		counts[change.kind] = (counts[change.kind] or 0) + 1
 		items[i] = {
 			idx = i,

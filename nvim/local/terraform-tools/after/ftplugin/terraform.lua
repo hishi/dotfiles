@@ -34,6 +34,9 @@ end, "Terraform Plan (Last Output)")
 map("<leader>tl", function()
 	require("terraform-tools.plan").changes()
 end, "Terraform Plan Changes")
+map("<leader>tb", function()
+	require("terraform-tools.plan").file_changes()
+end, "Terraform Plan Changes (This File)")
 
 -- which-key の一覧に出すグループ名
 local ok, which_key = pcall(require, "which-key")
