@@ -143,14 +143,15 @@ local function read_changes(result, planfile)
 		if danger then
 			vim.notify("注意: " .. danger .. " があります", vim.log.levels.ERROR)
 		end
-		-- <leader>tl で待っていて出力を開いたままなら、一覧に切り替える。閉じていたら通知だけにする
+		-- <leader>tl などで待っていて出力を開いたままなら、一覧に切り替える。閉じていたら通知だけにする
 		local win = vim.api.nvim_buf_is_valid(result.buf) and vim.fn.bufwinid(result.buf) or -1
 		if result.want_list and result == last and win ~= -1 and #result.changes > 0 then
 			vim.api.nvim_win_close(win, true)
 			pick(result)
 			return
 		end
-		vim.notify(("%s の変更: %d 件 (<leader>tl で一覧)"):format(result.label, #result.changes))
+		local key = result.scope and "<leader>tb" or "<leader>tl"
+		vim.notify(("%s の変更: %d 件 (%s で一覧)"):format(result.label, #result.changes, key))
 	end)
 end
 
@@ -186,10 +187,7 @@ function M.apply(targets, dir)
 	vim.cmd("startinsert")
 end
 
--- カーソルがある resource / data / module ブロックのアドレス
-local function cursor_target()
-	local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
-	local block, first, second = core.block(lines, vim.api.nvim_win_get_cursor(0)[1])
+local function address(block, first, second)
 	if block == "resource" and second ~= "" then
 		return first .. "." .. second
 	elseif block == "data" and second ~= "" then
@@ -197,7 +195,30 @@ local function cursor_target()
 	elseif block == "module" then
 		return "module." .. first
 	end
-	vim.notify("resource / data / module ブロック内で実行してください", vim.log.levels.WARN)
+end
+
+-- カーソルがある resource / data / module ブロックのアドレス
+local function cursor_target()
+	local lines = vim.api.nvim_buf_get_lines(0, 0, -1, false)
+	local target = address(core.block(lines, vim.api.nvim_win_get_cursor(0)[1]))
+	if not target then
+		vim.notify("resource / data / module ブロック内で実行してください", vim.log.levels.WARN)
+	end
+	return target
+end
+
+-- lines に書かれている resource / data / module ブロックのアドレス
+function M.file_targets(lines)
+	local targets = {}
+	for row, line in ipairs(lines) do
+		if line:match("^%a") then
+			local target = address(core.block(lines, row))
+			if target then
+				table.insert(targets, target)
+			end
+		end
+	end
+	return targets
 end
 
 -- カーソル位置のブロックだけを対象に plan を実行する
@@ -216,21 +237,52 @@ function M.apply_target()
 	end
 end
 
--- plan の変更を一覧にする。結果がないか古ければ、plan を実行してから一覧を開く
-function M.changes()
-	vim.cmd("silent update")
-	local dir = core.current_dir()
-	if (running() and not last.applying) or (last and last.reading) then
-		last.want_list = true
-		M.show()
-	elseif running() then
+-- scope が同じ plan の結果があれば一覧にし、なければ run で plan を実行してから一覧を開く
+-- scope: ファイルを対象にした plan を区別する文字列。全体などは nil
+local function list(dir, scope, run)
+	local busy = running() or (last and last.reading)
+	if busy and last.applying then
 		vim.notify("apply を実行中です")
 		M.show()
-	elseif last and last.changes and last.dir == dir and last.signature == signature(dir) then
+	elseif busy then
+		if last.scope == scope then
+			last.want_list = true
+		else
+			vim.notify("別の terraform plan を実行中です")
+		end
+		M.show()
+	elseif last and last.changes and last.dir == dir and last.scope == scope and last.signature == signature(dir) then
 		pick(last)
-	elseif M.run(false) then
+	elseif run() then
 		last.want_list = true
 	end
+end
+
+-- plan の変更を一覧にする
+function M.changes()
+	vim.cmd("silent update")
+	list(core.current_dir(), nil, function()
+		return M.run(false)
+	end)
+end
+
+-- 今のファイルに書かれているリソースだけを対象に plan を実行して、変更を一覧にする
+function M.file_changes()
+	vim.cmd("silent update")
+	local targets = M.file_targets(vim.api.nvim_buf_get_lines(0, 0, -1, false))
+	if #targets == 0 then
+		vim.notify(
+			"このファイルには resource / data / module ブロックがありません",
+			vim.log.levels.WARN
+		)
+		return
+	end
+	local file = vim.fn.expand("%:t")
+	-- ブロックを足し引きしたら対象が変わるので、対象も含めて比べる
+	local scope = file .. " " .. table.concat(targets, " ")
+	list(core.current_dir(), scope, function()
+		return M.run(false, targets, { name = file, scope = scope })
+	end)
 end
 
 -- 最後の plan の出力をフロートで開く
@@ -256,7 +308,8 @@ end
 -- 今のファイルがあるディレクトリで terraform plan を実行する
 -- fast: AWS の現状確認を省く (-refresh=false)。コンソールなどで直接変えた内容は分からない
 -- targets: これらのアドレスと、それが依存するものだけを対象にする
-function M.run(fast, targets)
+-- file: targets がファイル内のブロックのときの { name, scope }
+function M.run(fast, targets, file)
 	if running() or (last and last.reading) then
 		vim.notify("terraform を実行中です")
 		M.show()
@@ -275,7 +328,9 @@ function M.run(fast, targets)
 	end
 	if targets then
 		vim.list_extend(args, target_args(targets))
-		label = label .. " (対象: " .. (#targets == 1 and targets[1] or (#targets .. " 件")) .. ")"
+		local count = #targets .. " 件"
+		local target = file and (file.name .. " の " .. count) or (#targets == 1 and targets[1] or count)
+		label = label .. " (対象: " .. target .. ")"
 	end
 	local cmd = core.require_command(args)
 	if not cmd then
@@ -294,6 +349,7 @@ function M.run(fast, targets)
 		read_changes(result, planfile)
 	end)
 	last.signature = before
+	last.scope = file and file.scope
 	return true
 end
 

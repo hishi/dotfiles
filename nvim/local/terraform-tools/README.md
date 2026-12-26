@@ -13,6 +13,7 @@ mise があれば `mise exec -- terraform` を使うので、ディレクトリ�
 | `<leader>tt` | カーソル位置のブロックだけを plan |
 | `<leader>ta` | カーソル位置のブロックだけを apply(`yes` を入力して適用) |
 | `<leader>tl` | 変更の一覧(`Tab` で選択、`a` で apply、`Enter` でコードへ) |
+| `<leader>tb` | 開いているファイルのリソースだけを `-target` にして plan し、変更の一覧を出す |
 | `<leader>to` | 最後の出力 |
 | `<leader>th` | 実行ログ |
 | `<leader>ts` | state の値 |
