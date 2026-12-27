@@ -102,10 +102,13 @@ alt-slash = 'layout tiles accordion'
 # alt-comma = 'layout accordion horizontal vertical'
 
 # See: https://nikitabobko.github.io/AeroSpace/commands#focus
-alt-h = 'focus left --boundaries-action wrap-around-the-workspace'
-alt-l = 'focus right --boundaries-action wrap-around-the-workspace'
-alt-j = 'focus down --boundaries-action wrap-around-the-workspace'
-alt-k = 'focus up --boundaries-action wrap-around-the-workspace'
+# 左右は同じディスプレイ内の前後のワークスペースへ、上下は上下のディスプレイへ移る
+# (その方向にディスプレイがない場合は、ワークスペース内でループする)
+# 右の重ねた列 (v_accordion) にいる間は、上下は列の中だけでループする
+alt-h = 'exec-and-forget aerospace focus left  --boundaries-action fail || aerospace workspace --no-stdin prev'
+alt-l = 'exec-and-forget aerospace focus right --boundaries-action fail || aerospace workspace --no-stdin next'
+alt-j = '''exec-and-forget if [ "$(aerospace list-windows --focused --format '%{window-parent-container-layout}')" = v_accordion ]; then aerospace focus down --boundaries-action wrap-around-the-workspace; else aerospace focus down --boundaries-action fail || aerospace focus-monitor down || aerospace focus down --boundaries-action wrap-around-the-workspace; fi'''
+alt-k = '''exec-and-forget if [ "$(aerospace list-windows --focused --format '%{window-parent-container-layout}')" = v_accordion ]; then aerospace focus up --boundaries-action wrap-around-the-workspace; else aerospace focus up --boundaries-action fail || aerospace focus-monitor up || aerospace focus up --boundaries-action wrap-around-the-workspace; fi'''
 
 # See: https://nikitabobko.github.io/AeroSpace/commands#move
 # 端で止める（指定しないと、端より先へ移動した時に残りが上下分割になる）
@@ -199,6 +202,9 @@ alt-shift-6 = ['move-node-to-workspace 6', 'workspace 6']
 # 配置済みで左のウィンドウを選んでいる場合は、重なった表示に戻す
 alt-a = 'exec-and-forget ~/.config/aerospace/main-stack.sh'
 
+# ワークスペースを一覧から選んで移動する (ctrl+x で全て閉じる)
+alt-space = 'exec-and-forget ~/.config/aerospace/open-picker.sh'
+
 # See: https://nikitabobko.github.io/AeroSpace/commands#mode
 alt-shift-semicolon = 'mode service'
 
@@ -230,3 +236,8 @@ alt-shift-l = ['join-with right', 'mode main']
 # alt-shift-k = ['join-with up', 'mode main']
 # alt-shift-l = ['join-with right', 'mode main']
 #
+
+# iTerm2 は選択画面 (open-picker.sh) に使うので、タイル表示にせず最初から浮かせる
+[[on-window-detected]]
+if.app-id = 'com.googlecode.iterm2'
+run = 'layout floating'

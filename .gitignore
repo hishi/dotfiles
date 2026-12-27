@@ -2,3 +2,4 @@
 
 nvim/state/
 nvim/.nvimlog
+aerospace/projects/*.conf
