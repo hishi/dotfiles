@@ -40,6 +40,7 @@ require("lazy").setup({
     { import = "plugins.sql" },
     { import = "plugins.terraform" },
     { import = "plugins.local.curl-inspector" },
+    { import = "plugins.local.mysql-tools" },
     { import = "plugins.local.terraform-tools" },
     { import = "plugins.local.memo-tools" },
     { import = "plugins.local.todo-tools" },
