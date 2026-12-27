@@ -409,11 +409,10 @@ function M.pick()
         tabs.select(index - 1)
         refresh(picker)
       end
-      -- 選ぶ一覧を閉じるとノーマルモードになるので、続けて文字を打てる状態に戻す
-      picker:focus("input")
+      picker:focus("list")
       vim.schedule(function()
         if not picker.closed then
-          vim.cmd("startinsert!")
+          vim.cmd("stopinsert")
         end
       end)
     end)
@@ -435,6 +434,8 @@ function M.pick()
       return tabs.items()
     end,
     format = M.formatter(items),
+    -- ノーマルモードで開く。検索する時は i
+    focus = "list",
     preview = function(ctx)
       ctx.preview:reset()
       ctx.preview:set_lines(vim.split(ctx.item.preview, "\n"))

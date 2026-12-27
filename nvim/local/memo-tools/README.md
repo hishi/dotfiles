@@ -43,6 +43,8 @@ PGPASSWORD='{{keychain:dev-db}}' psql -h localhost -U app
 | 選択して `<leader>m` | 選択した範囲を追加 |
 | `:MemoAdd` | クリップボードの内容を追加(`:'<,'>MemoAdd` は指定した行) |
 
+一覧はノーマルモードで開く。`j` / `k` で移動し、`i` で検索、`q` で閉じる。
+
 一覧の中では次のキーを使う。
 
 | キー | 内容 |
