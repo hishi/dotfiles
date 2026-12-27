@@ -253,17 +253,22 @@ records() {
 }
 
 # 行 $1 (アプリ名 $2) に使い回せるウィンドウがあれば ID を出力する ($3 は move か new)
-# move はどこにあるウィンドウでも移動し、new は開き先にあるものだけを使う
+# move はどこにあるウィンドウでも移動する
+# new は、このプロジェクトで開いたウィンドウ (どこにあっても移動する) と、開き先にあるものだけを使う
 reusable() {
-  local key line id pid
+  local key line id pid own
   key=$(key_of "$1")
+  # このプロジェクトの前回の記録 (「ID<TAB>プロセスID」)
+  own=$(cut -f2,3 "$state" 2>/dev/null)
   while IFS=$'\t' read -r line id pid; do
     [[ $(key_of "$line") == "$key" ]] || continue
     grep -qxF "$id" <<<"$taken" && continue
     # 再起動後は ID が別のウィンドウに使われるので、アプリ名とプロセスIDも確認する
-    awk -F'|' -v id="$id" -v app="$2" -v pid="$pid" -v ws="$ws" -v mode="$3" \
-      '$1 == id && $2 == app && $3 == pid && (mode == "move" || $4 == ws) { print ($4 == ws), $1 }' <<<"$windows"
-  # 開き先にあるものを優先し、同じ条件なら後の記録 (新しいもの) を使う
+    local mine=0
+    [[ $3 != new ]] || ! grep -qxF "$id"$'\t'"$pid" <<<"$own" || mine=1
+    awk -F'|' -v id="$id" -v app="$2" -v pid="$pid" -v ws="$ws" -v mode="$3" -v mine="$mine" \
+      '$1 == id && $2 == app && $3 == pid && (mode == "move" || mine || $4 == ws) { print mine * 2 + ($4 == ws), $1 }' <<<"$windows"
+  # new はこのプロジェクトのものを優先し、次に開き先にあるもの、同じ条件なら後の記録 (新しいもの) を使う
   done < <(records) | sort -s -k1,1n | tail -n 1 | awk '{ print $2 }'
 }
 
