@@ -2,6 +2,9 @@ return {
   {
     "folke/persistence.nvim",
     init = function()
+      -- 端末ごと閉じた場合に、未保存の内容を控える
+      require("config.hot_exit").setup()
+
       vim.api.nvim_create_autocmd("VimEnter", {
         group = vim.api.nvim_create_augroup("auto_restore_session", { clear = true }),
         once = true,
@@ -16,6 +19,7 @@ return {
 
           vim.schedule(function()
             require("persistence").load()
+            require("config.hot_exit").restore()
             vim.schedule(function()
               for _, buf in ipairs(vim.api.nvim_list_bufs()) do
                 if vim.api.nvim_buf_is_loaded(buf) then

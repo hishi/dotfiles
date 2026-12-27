@@ -3,6 +3,9 @@ local config = wezterm.config_builder()
 require("session")
 
 config.automatically_reload_config = true
+-- ウィンドウを閉じるときや終了するときに確認しない
+-- (nvim の未保存の内容は nvim/lua/config/hot_exit.lua が控える。他の実行中のコマンドは確認なしで終了する)
+config.window_close_confirmation = "NeverPrompt"
 config.font = wezterm.font_with_fallback({
 	"JetBrains Mono",
 	"Hiragino Sans",

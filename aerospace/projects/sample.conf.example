@@ -1,0 +1,19 @@
+# このファイルを <プロジェクト名>.conf にコピーして使う
+# 1行目のアプリが左、2行目以降が右に重なる
+# 同じ指定のウィンドウがすでにある場合の動きは、種類の後ろに付けて選ぶ (例: chrome:new|Profile 1)
+#   :move  開き先へ移動する (省略した場合もこれ)
+#   :new   プロジェクトごとに別のウィンドウを置く。そのプロジェクトのウィンドウは開き先へ移動し、
+#          他のプロジェクトのウィンドウは持ってこない (app は指定できない)
+#
+# wezterm|ディレクトリ|コマンド   (コマンドを省略するとシェルだけ)
+#   続けて wezterm の行を書くと、同じウィンドウのタブになる (2行目以降はタブ)
+#   別のウィンドウにしたい場合は、間に他のアプリの行を入れる
+# chrome|表示名   (Chrome の右上のプロファイルに出る名前)
+# firefox|プロファイル名   (about:profiles に出る名前、または右上のメニューのプロファイル名)
+# app|アプリ名   (aerospace list-apps に表示される名前)
+wezterm|~/Dev/dotfiles|nvim
+wezterm|~/Dev/dotfiles|lazygit
+wezterm|~/Dev/dotfiles
+chrome:new|dev
+firefox|test-a
+app|GitHub Copilot
