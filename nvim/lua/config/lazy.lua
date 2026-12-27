@@ -41,6 +41,8 @@ require("lazy").setup({
     { import = "plugins.terraform" },
     { import = "plugins.local.curl-inspector" },
     { import = "plugins.local.terraform-tools" },
+    { import = "plugins.local.memo-tools" },
+    { import = "plugins.local.todo-tools" },
   },
   defaults = {
     -- By default, only LazyVim plugins will be lazy-loaded. Your custom plugins will load during startup.
