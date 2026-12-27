@@ -41,6 +41,17 @@ vim.keymap.set("n", "C", '"_C', { noremap = true })
 vim.keymap.set("n", "s", '"_s', { noremap = true })
 vim.keymap.set("x", "S", '"_S', { noremap = true })
 
+-- <leader>l は lazy 系の TUI をまとめる入口にする。単独で開く :Lazy は、誤って押さないように外す
+vim.keymap.del("n", "<leader>l")
+vim.keymap.set("n", "<leader>lg", function()
+  Snacks.lazygit({ cwd = LazyVim.root.git() })
+end, { desc = "Lazygit (Root Dir)" })
+vim.keymap.set("n", "<leader>ld", function()
+  -- 画面の大きさと Esc の扱いは lazygit と揃える
+  local win = vim.deepcopy(Snacks.config.lazygit.win)
+  Snacks.terminal("lazydocker", { cwd = LazyVim.root.git(), win = win })
+end, { desc = "Lazydocker (Root Dir)" })
+
 -- LazyVim 標準のログ一覧の代わりに、lazygit と同じグラフを表示する
 vim.keymap.set("n", "<leader>gl", function()
   require("config.git_graph").open()
