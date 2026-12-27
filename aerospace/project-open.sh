@@ -353,7 +353,10 @@ open_line() {
     chrome)
       # ないプロファイルを指定すると新しく作られるので、先に確認する
       profile=$(chrome_dir "$arg") || { echo "Chrome のプロファイル $arg がありません" >&2 && return 1; }
-      open -na "$app" --args --profile-directory="$profile" --new-window
+      # 起動していない場合は --new-window を付けない (前回のタブの復元とは別に、空のウィンドウが開くため)
+      open_args=(--profile-directory="$profile")
+      ! pgrep -xq "$app" || open_args+=(--new-window)
+      open -na "$app" --args "${open_args[@]}"
       ;;
     firefox)
       # ないプロファイルを指定すると選択画面が出るので、先に確認する

@@ -80,7 +80,7 @@ opened=$(projects)
 
 # 空のワークスペースにカーソルを合わせると、右側にプロジェクトの候補を表示する
 projects_dir="$(cd "$(dirname "$0")" && pwd -P)/projects"
-preview="echo {} | grep -qF '(空)' && { echo 'ctrl+l で開くプロジェクトを選ぶ'; echo; ls '$projects_dir' | sed -n 's/\\.conf\$//p' | sed 's/^/  /'; }"
+preview="echo {} | grep -qF '(空)' && { echo 'ctrl+l で開くプロジェクトを選ぶ'; echo; ls '$projects_dir' | sed -n 's/\\.conf\$//p' | sed 's/^/  /'; }; echo {} | grep -qF '(空)' || echo 'ctrl+l で移動先を選ぶ'"
 
 # プロジェクト名は太字の黄色で目立たせる (fzf の --ansi で表示し、選択結果からは色が除かれる)
 hl=$'\e[1;33m' off=$'\e[0m'
@@ -96,18 +96,19 @@ list=$(for n in 1 2 3 4 5 6; do
   echo "$n $mark ${names:+$hl[$names]$off }${apps:-(空)}"
 done)
 
-# 左がワークスペースの一覧、右がプロジェクト。空のワークスペースでは ctrl+l で右に移り、ctrl+h で戻る
+# 左がワークスペースの一覧。ctrl+l で右に移り、ctrl+h で戻る
+# 右側は、空のワークスペースでは開くプロジェクト、それ以外では移動先
 # 開いたときは、今いるワークスペースの行にカーソルを置く (行の順番と番号は同じ)
 project="" pos=$current
 while :; do
   # load:pos は、右から戻ったときに同じ行を選んだ状態にする
   out=$(fzf --ansi --reverse --prompt='ワークスペース> ' --expect=ctrl-o,ctrl-x \
-    --bind "ctrl-l:transform:echo {} | grep -qF '(空)' && echo 'print(ctrl-l)+accept'" \
+    --bind 'ctrl-l:print(ctrl-l)+accept' \
     --sync --bind "load:pos($pos)" \
     --preview="$preview" --preview-window=right,45% \
     --header='enter: 移動 / ctrl+l: 右へ / ctrl+o: 開く / ctrl+x: 全て閉じる' <<<"$list") ||
     { note "中止 (fzf=$?)"; find_self; go "$current"; exit 0; }
-  # ctrl+l は空の行でだけ受け付ける (出力は 空行・ctrl-l・選んだ行)
+  # ctrl+l の場合は右に移る (出力は 空行・ctrl-l・選んだ行)
   [[ $out == $'\nctrl-l\n'* ]] || break
   row=${out#$'\nctrl-l\n'}
   pos=${row%% *}
@@ -115,6 +116,28 @@ while :; do
   # 左の一覧は表示だけにして、右側でプロジェクトを選ぶ
   LEFT=$(awk -v n="$pos" '{ print ($1 == n ? "> " : "  ") $0 }' <<<"$list")
   export LEFT
+
+  names=$(awk -F'|' -v n="$pos" '$1 == n { print $2 }' <<<"$opened")
+  if [[ -n $names || $row != *"(空)"* ]]; then
+    # 別のワークスペースへ移動する。プロジェクトは移動先に開き直し、それ以外はウィンドウをそのまま移す
+    project=$names
+    if [[ $names == *$'\n'* ]]; then
+      project=$(fzf --reverse --prompt='移動するプロジェクト> ' <<<"$names") || { project=""; continue; }
+    fi
+    picked=$(awk -v n="$pos" '$1 != n' <<<"$list" |
+      fzf --ansi --reverse --prompt="${project:-ワークスペース $pos} の移動先> " --expect=ctrl-h \
+        --preview='printf "%s\n" "$LEFT"' --preview-window=left,55% \
+        --header='enter: 移動 / ctrl+h: 左へ戻る') ||
+      { note "中止 (fzf=$?)"; find_self; go "$current"; exit 0; }
+    [[ ${picked%%$'\n'*} != ctrl-h ]] || { project=""; continue; }
+    if [[ -n $project ]]; then
+      out=$'ctrl-o\n'${picked#*$'\n'}
+    else
+      out=$'ctrl-w\n'${picked#*$'\n'}
+    fi
+    break
+  fi
+
   picked=$(ls "$projects_dir" | sed -n 's/\.conf$//p' | sed "s/.*/$hl&$off/" |
     fzf --ansi --reverse --prompt='プロジェクト> ' --expect=ctrl-h \
     --preview='printf "%s\n" "$LEFT"' --preview-window=left,55% \
@@ -132,41 +155,110 @@ ws=${out#*$'\n'}
 ws=${ws%% *}
 note "選択: $ws キー=${key:-enter} (self=$self)"
 
+# プロセスID $1 のアプリを終了する (cmd+q と同じ。ウィンドウを閉じるのと違い、次の起動で復元される)
+quit_app() {
+  osascript -l JavaScript -e 'ObjC.import("AppKit")
+function run(argv) {
+  const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(argv[0]))
+  if (!app.isNil()) app.terminate
+}' "$1"
+}
+
+# $1 のワークスペースのウィンドウを $2 へ移す
+# 移動先にプロジェクトや左1つ・右に重ねる配置がある場合は、移したウィンドウを右の列に入れる
+move_windows() {
+  local list dest id layout name main="" first=""
+  list=$(aerospace list-windows --workspace "$1" --format '%{window-id}|%{window-parent-container-layout}' |
+    awk -F'|' -v self="$self" '$1 != self')
+  [[ -n $list ]] || return 0
+  dest=$(aerospace list-windows --workspace "$2" --format '%{window-id}|%{window-parent-container-layout}' |
+    awk -F'|' -v self="$self" '$1 != self')
+
+  # 左に置くウィンドウを、移す前に決める
+  if [[ -z $dest ]]; then
+    # 移動先が空なら、移動元が左1つ・右に重ねる配置だった場合だけ、同じ配置にする
+    ! grep -q '|v_accordion$' <<<"$list" || main=$(awk -F'|' '$2 == "h_tiles" { print $1; exit }' <<<"$list")
+  else
+    # プロジェクトがあれば、記録の1行目が左のウィンドウ
+    name=$(awk -F'|' -v n="$2" '$1 == n { print $2; exit }' <<<"$opened")
+    [[ -z $name ]] || IFS=$'\t' read -r _ main _ 2>/dev/null <"${log%/*}/projects/$name"
+    if [[ -z $main ]] && grep -q '|v_accordion$' <<<"$dest"; then
+      main=$(awk -F'|' '$2 == "h_tiles" { print $1; exit }' <<<"$dest")
+    fi
+  fi
+
+  while IFS='|' read -r id layout <&3; do
+    [[ -n $first ]] || [[ $id == "$main" ]] || first=$id
+    aerospace move-node-to-workspace --window-id "$id" "$2" >>"$log" 2>&1
+  done 3<<<"$list"
+
+  [[ -n $main ]] || return 0
+  aerospace flatten-workspace-tree --workspace "$2"
+  aerospace layout --window-id "$main" v_accordion >/dev/null 2>&1
+  aerospace move --window-id "$main" --boundaries-action create-implicit-container left
+  # 移したウィンドウを右の列の手前に出し、最後に左を選択する
+  [[ -z $first ]] || aerospace focus --window-id "$first"
+  aerospace focus --window-id "$main"
+}
+
 # $1 のワークスペースのウィンドウを、確認してから全て閉じる
 close_all() {
-  local list id app title answer
+  local list id app pid title answer all others quit="" mark
   # 自分を特定できないと、このウィンドウまで閉じてしまうので中止する
   if [[ -z $self ]]; then
     note "閉じるのを中止 (self が不明)"
     read -r -p "選択ウィンドウを特定できないため、閉じません。Enter で閉じます"
     return 0
   fi
-  list=$(aerospace list-windows --workspace "$1" --format '%{window-id}|%{app-name}|%{window-title}' |
+  list=$(aerospace list-windows --workspace "$1" --format '%{window-id}|%{app-name}|%{app-pid}|%{window-title}' |
     awk -F'|' -v self="$self" '$1 != self')
   [[ -n $list ]] || return 0
 
   echo "ワークスペース $1 の次のウィンドウを閉じます。未保存の内容は失われることがあります。"
-  while IFS='|' read -r id app title; do
-    echo "  $app: $title"
+  # ブラウザは、ウィンドウが全てこのワークスペースにある場合は終了する (次の起動でタブを復元できる)
+  # 他の場所にもウィンドウがある場合は、終了できないので閉じるだけにする
+  all=$(aerospace list-windows --all --format '%{window-id}|%{app-pid}')
+  while IFS='|' read -r id app pid title; do
+    mark=""
+    if [[ $app == Firefox || $app == "Google Chrome" ]]; then
+      others=$(awk -F'|' -v pid="$pid" -v ids="$(cut -d'|' -f1 <<<"$list" | paste -sd' ' -)" \
+        '$2 == pid && index(" " ids " ", " " $1 " ") == 0 { n++ } END { print n + 0 }' <<<"$all")
+      if [[ -n $all && $others == 0 ]]; then
+        mark=" (アプリを終了: 復元できます)"
+        [[ " $quit " == *" $pid "* ]] || quit+=" $pid"
+      else
+        mark=" (閉じるだけ: 別の場所にもウィンドウがあるので復元されません)"
+      fi
+    fi
+    echo "  $app: $title$mark"
   done <<<"$list"
   read -r -n 1 -p "閉じますか? (y/N) " answer
   echo
   [[ $answer == [yY] ]] || { note "閉じるのを中止"; return 0; }
 
-  while IFS='|' read -r id app title <&3; do
-    aerospace close --window-id "$id" >>"$log" 2>&1
+  while IFS='|' read -r id app pid title <&3; do
+    [[ " $quit " == *" $pid "* ]] || aerospace close --window-id "$id" >>"$log" 2>&1
   done 3<<<"$list"
+  for pid in $quit; do
+    quit_app "$pid" >>"$log" 2>&1
+  done
 
   # 確認画面が出て残ることがあるので、実際に閉じたかを一覧で確かめる
   local i now rest
-  for ((i = 0; i < 20; i++)); do
+  # アプリの終了には時間がかかることがあるので、長めに待つ
+  for ((i = 0; i < 50; i++)); do
     sleep 0.1
     rest=$list
     now=$(aerospace list-windows --all --format '%{window-id}') || continue
-    rest=$(while IFS='|' read -r id app title; do
+    rest=$(while IFS='|' read -r id app pid title; do
       grep -qxF "$id" <<<"$now" && echo "  $app: $title"
     done <<<"$list")
-    [[ -n $rest ]] || break
+    [[ -n $rest ]] && continue
+    # 終了の途中で次のプロジェクトを開かないように、プロセスがなくなるまで待つ
+    for pid in $quit; do
+      kill -0 "$pid" 2>/dev/null && continue 2
+    done
+    break
   done
   note "閉じた (残り=$([[ -z $rest ]] && echo なし || echo あり))"
   [[ -z $rest ]] && return 0
@@ -187,6 +279,10 @@ if [[ $key == ctrl-o ]]; then
   note "プロジェクトを開く: $project"
   PROJECT_PICKER=1 "$dir/project-open.sh" "$project" "$ws"
   # 開き先が今のワークスペースでも、元のウィンドウには戻さない
+  current=""
+elif [[ $key == ctrl-w ]]; then
+  note "ウィンドウを移動: $pos -> $ws"
+  move_windows "$pos" "$ws"
   current=""
 elif [[ $key == ctrl-x ]]; then
   remaining=""
