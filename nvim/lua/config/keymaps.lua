@@ -56,3 +56,8 @@ end, { desc = "Git Pulled Changes" })
 vim.keymap.set("n", "<leader>gm", function()
   require("config.git_pulled").merge()
 end, { desc = "Git Merge Preview" })
+
+-- 未保存の内容を控えてから、確認せずに終了する (次に同じディレクトリで nvim を開くと戻る)
+vim.keymap.set("n", "<leader>qq", function()
+  require("config.hot_exit").quit()
+end, { desc = "Quit All (keep unsaved)" })
